@@ -388,6 +388,32 @@ def test_global_crisis():
           abs(cf_good - 0.95) < 0.01, f"got {cf_good}")
     check("  crisis is one-shot (cleared after round)",
           sim2._pending_global_crisis is None)
+    s0 = fresh_phase7()
+    told = io.StringIO()
+    with contextlib.redirect_stdout(told):
+        s0.inject_global_crisis(0.20)
+    check("  the announcement doesn't tell students what softens it",
+          "provision" not in told.getvalue().lower() and "wto" not in told.getvalue().lower()
+          and "hegemon" not in told.getvalue().lower(), told.getvalue())
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        sim2.inject_global_crisis(0.20)                 # an unguarded cell, next class
+    check("  a second crisis isn't scheduled, and the output says where the first was",
+          sim2._pending_global_crisis is None
+          and f"before Round {r2['round']}" in out.getvalue(), out.getvalue())
+    back = IPESimulation.from_state(json.loads(json.dumps(sim2.get_state())))
+    s3 = fresh_phase7()
+    with contextlib.redirect_stdout(io.StringIO()):
+        back.inject_global_crisis(0.20)
+        s3.inject_global_crisis(0.30, description="Oil shock")
+        s3.inject_global_crisis(0.50)                   # same round, before it plays
+        kept = s3._pending_global_crisis
+        sim2.inject_global_crisis(0.10, again=True)
+    check("  ...after save and restore, and within a round; a crisis of its own name counts",
+          back._pending_global_crisis is None and kept == 0.30
+          and s3._shocks_before[0].startswith("Global crisis: Oil shock"))
+    check("  again=True schedules a deliberate second crisis",
+          sim2._pending_global_crisis == 0.10)
 
 
 # ───────────────────────────────────────────────────────────────

@@ -1939,7 +1939,23 @@ class IPESimulation:
         print(f"  IMF BAILOUT: {description}")
         print(f"{'':=<55}\n")
 
-    def inject_bank_bailout(self, share: float = 0.15, description: str = None):
+    BANK_BUST = "Banking bust"        # every bust's record starts with this
+
+    def _on_record(self, tag):
+        """Where a shock whose record starts with `tag` already hit -- 'before
+        Round N' or 'before this round' -- or None if the game never had one."""
+        if any(str(s).startswith(tag) for s in self._shocks_before):
+            return "before this round"
+        for rd in self.history:
+            if any(str(s).startswith(tag) for s in (rd.get("shocks_before") or [])):
+                return f"before Round {rd.get('round')}"
+        return None
+
+    def _bank_bust_before(self):
+        return self._on_record(self.BANK_BUST)
+
+    def inject_bank_bailout(self, share: float = 0.15, description: str = None,
+                            again: bool = False):
         """
         Phase 6+ debt shock for a world whose governments never borrowed: a
         banking bust. Each country with an open capital account takes on its
@@ -1954,6 +1970,11 @@ class IPESimulation:
         print_debt_dashboard() so each team sees what it now owes. Prints
         the new debts and each country's FX index against the reserve
         currency the debt is owed in. Returns {country: debt added}.
+
+        A bust is a one-off: once one is on record (in any round's
+        shocks_before, or already fired this round), another call does
+        nothing and says so -- a notebook cell without a round guard runs at
+        every Restart & Run All. Pass again=True for a deliberate second one.
         """
         if self.phase < 6:
             raise ValueError("A bank bailout needs the debt layer (Phase 6+).")
@@ -1962,6 +1983,14 @@ class IPESimulation:
         if not self.history:
             raise ValueError("Play a round first: the debts are sized on its "
                              "consumption.")
+        if not again:
+            when = self._bank_bust_before()
+            if when:
+                print(f"\n  A banking bust already hit {when}, so this one doesn't "
+                      f"fire. (A cell without a round guard runs again at every "
+                      f"Restart & Run All. For a second bust on purpose, pass "
+                      f"again=True.)\n")
+                return {}
         last = self.history[-1]["results"]
         added, closed = {}, []
         for c in self.countries:
@@ -1978,9 +2007,11 @@ class IPESimulation:
                 self.countries[c].get("debt_stock", 0.0) + added[c])
         reserve = self._currency_of(self.reserve_currency_holder)
         if description is None:
-            description = (f"Banking bust: governments take on their banks' "
+            description = (f"{self.BANK_BUST}: governments take on their banks' "
                            f"foreign debts ({share:.0%} of consumption, owed in "
                            f"{reserve})")
+        elif not description.startswith(self.BANK_BUST):
+            description = f"{self.BANK_BUST}: {description}"   # so it's recognized later
         self._log_shock(description)
         print(f"\n{'':=<55}")
         print(f"  SHOCK: {description}")
@@ -3573,25 +3604,42 @@ class IPESimulation:
               f"{' and is the hegemon' if self.phase >= 7 else ''}.\n")
         return record
 
+    GLOBAL_CRISIS = "Global crisis"   # every crisis's record starts with this
+
     def inject_global_crisis(self, severity: float = 0.20,
-                             description: str = None):
+                             description: str = None, again: bool = False):
         """
         Schedule a system-wide welfare shock for the NEXT round. Effective
         pain is mitigated by (a) the hegemon providing the public good and
         (b) the share of countries in the WTO — leadership and broad
         cooperation soften the blow.
+
+        Like the banking bust it is a one-off: once a crisis is on record (in
+        any round's shocks_before, or already scheduled this round), another
+        call does nothing and says so, because a notebook cell without a
+        round guard runs again at every Restart & Run All. Pass again=True
+        for a deliberate second one (say, a final shock in the last round).
         """
         if self.phase < 7:
             raise ValueError("Global crises are resolved in Phase 7+.")
         if not (0 < severity < 1):
             raise ValueError("severity must be in (0, 1).")
+        if not again:
+            when = self._on_record(self.GLOBAL_CRISIS)
+            if when:
+                print(f"\n  A global crisis already hit {when}, so none is scheduled "
+                      f"now. (A cell without a round guard runs again at every "
+                      f"Restart & Run All. For another crisis on purpose, pass "
+                      f"again=True.)\n")
+                return None
         self._pending_global_crisis = severity
         if description is None:
-            description = f"Global crisis scheduled (base severity {severity:.0%})"
+            description = f"{self.GLOBAL_CRISIS} scheduled (base severity {severity:.0%})"
+        elif not description.startswith(self.GLOBAL_CRISIS):
+            description = f"{self.GLOBAL_CRISIS}: {description}"   # recognized later
         self._log_shock(description)
         print(f"\n{'':=<55}")
         print(f"  SHOCK: {description}")
-        print(f"  Pain next round depends on hegemon provision + WTO breadth.")
         print(f"{'':=<55}\n")
 
     def _global_crisis_factor(self):

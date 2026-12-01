@@ -711,6 +711,35 @@ def test_late_file_stays_in_the_inbox():
           len(os.listdir(os.path.join(folder, "round02"))) == 4)
 
 
+def test_workbook_name_and_save_first():
+    print("\n[17b] a mistyped workbook name stops before anything; the snapshot is saved first")
+    import classroom
+    sim, folder = game("typo")
+    all_four(folder)
+    typo = os.path.join(folder, "round02xlsx")
+    _, out = quiet(sim.play_round, typo)
+    check("  a name without .xlsx is refused, with the name it meant, and nothing happens",
+          "NOT PLAYED" in out and "round02.xlsx" in out and sim.round_num == 1
+          and not os.path.exists(typo)
+          and len(os.listdir(os.path.join(folder, "inbox"))) == 4, out[-300:])
+    path = os.path.join(folder, "round02.xlsx")
+    quiet(sim.play_round, path)                                   # builds the workbook
+    real = classroom._archive_inbox
+
+    def broken(*a, **k):
+        raise OSError("disk trouble")
+
+    classroom._archive_inbox = broken
+    try:
+        _, out = quiet(sim.play_round, path)
+    finally:
+        classroom._archive_inbox = real
+    snap = os.path.join(folder, "state", "round02.json")
+    check("  if moving the files fails, the round is still saved, and the output says what to do",
+          sim.round_num == 2 and os.path.exists(snap)
+          and "could not move this round's decision files" in out, out[-400:])
+
+
 def test_bindings_through_the_inbox():
     print("\n[18] WTO bindings come in on the round form")
     sim, folder = game("bind")
@@ -775,7 +804,8 @@ def main():
               test_reserve_challenge_through_the_inbox,
               test_bad_files_are_reported_not_fatal,
               test_dry_run_flags_what_wont_go_through,
-              test_late_file_stays_in_the_inbox, test_bindings_through_the_inbox,
+              test_late_file_stays_in_the_inbox, test_workbook_name_and_save_first,
+              test_bindings_through_the_inbox,
               test_board_shows_side_payments]:
         try:
             t()

@@ -788,6 +788,8 @@ def test_capstone_and_finance_forms():
                                  f"pays {pct(engine.HEGEMON_PROVISION_COST)} of the average",
                                  f"loses {pct(engine.HEGEMON_WITHHOLD_PENALTY)} more",
                                  f"{len(KEEP) // 2 + 1} of the {len(KEEP)} countries")))
+    check("  the back says nothing about what softens a global crisis",
+          "global crisis" not in cap.lower() and "crisis" not in cap.split(r"\newpage")[1].lower())
     check("  a front and a back for each country",
           cap.count(r"\newpage") == 2 * len(KEEP) - 1
           and cap.count("How the choices work") == len(KEEP))

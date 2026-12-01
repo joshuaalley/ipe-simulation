@@ -646,8 +646,8 @@ def institutions_choices():
 def institutions_rules(size=r"\small"):
     base, div = engine.BASE_FX_FRICTION, engine.WTO_DIVIDEND
     w, cost = engine.HEGEMON_WITHHOLD_PENALTY, engine.HEGEMON_PROVISION_COST
-    # _global_crisis_factor: provision halves the cut; WTO breadth cuts up to half again
-    worst, best = 20, 20 * 0.5 * (1 - 0.5 * 1.0)
+    # Nothing here on what softens a global crisis: working out a response
+    # (and there is more than one) is the students' problem, not the form's.
     return _rules([
         ("WTO", rf"Trades between two members lose {_pct(div)}\% less of their goods to "
                 rf"friction, as long as neither breaks a binding that round (half that during "
@@ -664,10 +664,6 @@ def institutions_rules(size=r"\small"):
         ("Withhold", rf"No bill, but every trade in the world, the hegemon's own included, "
                      rf"loses {_pct(w)}\% more of its goods ({_pct(base)}\% $\to$ "
                      rf"{_pct(base + w)}\%; with the reserve country, 0\% $\to$ {_pct(w)}\%)."),
-        ("Crisis", rf"A global crisis cuts every country's welfare. The cut is halved if the "
-                   rf"hegemon provides, and shrinks by up to half again with the share of "
-                   rf"countries in the WTO: a {worst}\% crisis costs {worst}\% with neither, "
-                   rf"{best:g}\% with the hegemon providing and every country in."),
     ], size)
 
 

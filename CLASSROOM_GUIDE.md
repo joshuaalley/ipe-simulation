@@ -501,6 +501,12 @@ The real-world hook is Ireland and Spain, which went into 2008 with less public
 debt than Germany and still had debt crises once their banks' debts became the
 state's.
 
+Keep the round guard on that cell: without it, every Restart & Run All in a
+later class fires the bust again on that day's game (this happened before Round
+22 in November 2026). The engine now refuses a second bust once one is on
+record and says where the first one was; pass `again=True` if you really want
+another.
+
 ### Compensating the losers (every phase)
 
 Trade costs a country approval through the openness term, and Block 7 offers
@@ -782,12 +788,36 @@ whoever it is, which is what makes a challenge worth organizing.
 Until November 2026 the bill was 4% of the hegemon's own welfare, which made
 leading cheapest for the smallest economy.
 
+### Calibrating the global crisis (Phase 7)
+
+`sim.inject_global_crisis(severity)` cuts every country's welfare in the next
+round. Provision halves the cut, and the share of countries in the WTO cuts it
+by up to half again, so with full cooperation a crisis lands at a quarter of its
+severity. Pick the severity by what the choices should risk, not by the
+cooperative outcome alone. Before announcing it, play the coming round in memory
+on last round's decisions at a few severities, with the hegemon providing or
+withholding and with the WTO full or empty, and read off two things: how far the
+most fragile government falls toward 30, and whether providing pays the hegemon
+on its own. In the November 2026 four-country game, 40% was the sweet spot:
+- with full cooperation, a 10% recession for everyone;
+- if the hegemon withheld, 21% for everyone else;
+- if the WTO also unravelled, three governments fell;
+- providing was roughly break-even for the hegemon alone, but worth 14% to the world.
+
+That is a real dilemma with a reason for side payments.
+
+Fire it in the crisis round's own cell with a round guard, like the banking
+bust. The engine also refuses a second crisis once one is on record; pass
+`again=True` for a deliberate second shock, such as a final-round one.
+
 For Phase 7 rounds, hand out `handouts/forms-capstone.pdf` instead of the trade
 form and the finance add-on: one sheet per country, printed double-sided. Every
 decision of the round is on the front; the back gives each rule with its
 numbers, including the WTO dividend, what breaking a binding costs, the
-hegemon's bill and the friction from withholding, how a global crisis is
-softened, and how a challenge is decided.
+hegemon's bill and the friction from withholding, and how a challenge is
+decided. It deliberately says nothing about what softens a global crisis, and
+neither does the shock's own announcement: working out a response, and there
+is more than one, is the students' problem.
 
 ## Phase transitions
 

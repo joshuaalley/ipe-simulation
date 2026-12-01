@@ -713,6 +713,19 @@ def play_round(sim, path, scale=1.0, autosave=True, **show_kwargs):
     """
     replay = show_kwargs.pop("replay", False)
 
+    # A workbook has to be an .xlsx file. A name like "round22xlsx" would be
+    # written and played, but then its snapshot and the inbox's files would
+    # have nowhere sensible to go -- the round would be lost at the next
+    # restart. Stop before anything happens.
+    base = os.path.basename(path)
+    if os.path.splitext(base)[1].lower() != ".xlsx":
+        m = re.fullmatch(r"(round\d+)\.?xlsx?", base, flags=re.I)
+        hint = (f" Did you mean {os.path.join(os.path.dirname(path), m.group(1) + '.xlsx')}?"
+                if m else "")
+        print(f"\n  NOT PLAYED: {path} isn't an .xlsx workbook name.{hint}\n"
+              f"  Nothing was written or played. Fix the name in this cell and run it again.\n")
+        return None
+
     # A workbook named roundNN.xlsx can only ever be played as round NN.
     # This is what makes running the notebook from the top safe after a
     # resume: the earlier round cells re-project their boards instead of
@@ -774,22 +787,29 @@ def play_round(sim, path, scale=1.0, autosave=True, **show_kwargs):
     if shocks or sim.phase >= 5:
         print("  Fired before this round: "
               + ("; ".join(shocks) if shocks else "nothing"))
-    if generated:
-        dest, moved = _archive_inbox(path, inbox)
-        if moved:
-            print(f"  moved {moved} decision file(s) to {_rel(dest)}")
-        late = [n for n, _ in _inbox_listing(inbox)]
-        if late:
-            print(f"  {len(late)} file(s) arrived after this round was built and "
-                  f"did not count: {', '.join(late)}")
     if autosave:
-        # A failed save must never cost the round: the workbook is still the
-        # record and the result is already in sim.history.
+        # Save first: nothing after the round -- moving files, drawing the
+        # board -- may cost the snapshot. A failed save must never cost the
+        # round either: the workbook is still the record and the result is
+        # already in sim.history.
         try:
             print(f"  saved: {_rel(save_state(sim, state_path(path)))}")
         except Exception as e:
             print(f"  could not save the snapshot ({e}) -- your workbook is "
                   f"still the record.")
+    if generated:
+        try:
+            dest, moved = _archive_inbox(path, inbox)
+            if moved:
+                print(f"  moved {moved} decision file(s) to {_rel(dest)}")
+            late = [n for n, _ in _inbox_listing(inbox)]
+            if late:
+                print(f"  {len(late)} file(s) arrived after this round was built and "
+                      f"did not count: {', '.join(late)}")
+        except Exception as e:
+            print(f"  could not move this round's decision files out of "
+                  f"{_rel(inbox)} ({e}). Move them by hand before the next "
+                  f"round, or they will be read again.")
     show(sim, scale=scale, **show_kwargs)
     return result
 

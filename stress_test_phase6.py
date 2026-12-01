@@ -460,6 +460,34 @@ def test_bank_bailout():
     except ValueError:
         check("  shares outside (0, 1] and Phase 5 are refused", True)
 
+    # A bust is a one-off: an unguarded notebook cell runs at every Run All.
+    stocks = {c: s.countries[c]["debt_stock"] for c in s.countries}
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        again = s.inject_bank_bailout(0.15)              # s played a round since its bust
+    check("  a second bust doesn't fire, and says where the first one was",
+          again == {} and all(s.countries[c]["debt_stock"] == stocks[c] for c in s.countries)
+          and f"before Round {r2['round']}" in out.getvalue(), out.getvalue())
+    back = IPESimulation.from_state(json.loads(json.dumps(s.get_state())))
+    with contextlib.redirect_stdout(io.StringIO()):
+        still = back.inject_bank_bailout(0.15)
+        twice = fresh_phase6()
+        run6(twice)
+        first = twice.inject_bank_bailout(0.10)
+        same_round = twice.inject_bank_bailout(0.10)       # before the round is played
+        deliberate = twice.inject_bank_bailout(0.10, again=True)
+    check("  ...after a save and restore too, and within the same round",
+          still == {} and first and same_round == {})
+    check("  again=True fires a deliberate second one",
+          deliberate and all(abs(deliberate[c] - first[c]) < 1e-9 for c in first))
+    t = fresh_phase6()
+    run6(t)
+    with contextlib.redirect_stdout(io.StringIO()):
+        t.inject_bank_bailout(description="Property crash")
+        tagged = t.inject_bank_bailout()
+    check("  a bust with its own description is still recognized",
+          tagged == {} and t._shocks_before[0].startswith("Banking bust: Property crash"))
+
 
 def test_borrow_to_invest():
     print("\n[19] borrowing to invest: nothing now, the project pays from next round")
