@@ -684,8 +684,29 @@ def test_dry_run_flags_what_wont_go_through():
     drop(folder, "Trinity.json", country_file("Trinity", phase=5))
     path = os.path.join(folder, "round02.xlsx")
     _, out = quiet(sim.play_round, path)
-    check("  union members who disagree are caught at the build, not at the play",
-          "THIS ROUND CAN'T PLAY YET" in out and "union members must be identical" in out, out[-500:])
+    check("  union members who disagree: the build says the union will break up",
+          "UNION BREAKS UP: U" in out and "Bosque float, open, +5%" in out
+          and "Llano float, open, +2%" in out and "CAN'T PLAY" not in out, out[-500:])
+    _, out = quiet(sim.play_round, path)
+    check("  ...and the round plays: the union dissolves itself, the record says why",
+          sim.round_num == 2 and "U" not in sim.monetary_unions
+          and sim._mon("Bosque")["money_supply_growth"] == 0.05
+          and sim._mon("Llano")["money_supply_growth"] == 0.02
+          and any("Monetary union dissolved: U (Bosque and Llano chose different money"
+                  in s for s in sim.history[-1]["shocks_before"]), out[-500:])
+
+    sim, folder = phase5_game("dryunion2")
+    quiet(sim.form_monetary_union, "Bosque", "Llano", name="U")
+    drop(folder, "Bosque.json", country_file("Bosque", phase=5, money={"money_supply_growth": 5}))
+    drop(folder, "Sabine.json", country_file("Sabine", phase=5))
+    drop(folder, "Trinity.json", country_file("Trinity", phase=5))
+    path = os.path.join(folder, "round02.xlsx")
+    _, out = quiet(sim.play_round, path)
+    quiet(sim.play_round, path)
+    check("  a member with no file goes along with its partner: the union holds",
+          "Llano sent no file, so it goes along with Bosque's money in U" in out
+          and "UNION BREAKS UP" not in out and "U" in sim.monetary_unions
+          and sim._mon("Llano")["money_supply_growth"] == 0.05, out[-500:])
 
 
 def test_late_file_stays_in_the_inbox():

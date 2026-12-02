@@ -1535,6 +1535,7 @@ def _plan_from_inbox(sim, workbook, inbox):
                 sim.countries[n].get("mnc_tax_choice", 0.0) or 0.0)
     status = {}
     chose_growth = set()
+    sent_file = set()
 
     for n in names:
         entry = box["teams"].get(("country", n))
@@ -1563,6 +1564,7 @@ def _plan_from_inbox(sim, workbook, inbox):
             if "money_supply_growth" in fin_row:
                 chose_growth.add(n)
             status[n] = note
+            sent_file.add(n)
             continue
         # no usable file: repeat last round
         why = ("file unusable: " + "; ".join(problems[:3])) if problems else "no file"
@@ -1575,6 +1577,49 @@ def _plan_from_inbox(sim, workbook, inbox):
         prod.loc[n, "compensation_pct"] = standing["compensation"]
         tariffs += [(n, pt, g, r) for pt, g, r in standing["tariffs"]]
         status[n] = f"{why} -- repeating Round {rnd - 1}'s production, tariffs and taxes; no trades"
+
+    # Monetary unions. A member with no usable file goes along with its
+    # partners' money, so an absent team doesn't break its union by standing
+    # still. Members who chose different money break the union up when the
+    # round plays (the engine does it): say so now, while there's time.
+    import engine                            # local: engine imports us too
+    union_lines = []
+    money_cols = ([c for c in ("fx_regime", "capital_controls", "money_supply_growth")
+                   if c in fin.columns] if fin is not None else [])
+    for uid, union in (sim.monetary_unions.items() if money_cols else []):
+        members = [m for m in union["members"] if m in names]
+        sent = [m for m in members if m in sent_file]
+        for m in (members if sent else []):
+            if m in sent:
+                continue
+            for col in money_cols:
+                fin.loc[m, col] = fin.loc[sent[0], col]
+            chose_growth.add(m)
+            union_lines.append(f"  Union  {m} sent no file, so it goes along with "
+                               f"{sent[0]}'s money in {uid}")
+
+        def money(m):
+            regime = sim._regime(str(fin.loc[m, "fx_regime"]).strip().lower())
+            try:
+                controls = _as_bool(fin.loc[m, "capital_controls"], False, m)
+            except ValueError:
+                controls = None
+            try:
+                growth = round(float(fin.loc[m, "money_supply_growth"] or 0.0), 6)
+            except (TypeError, ValueError):
+                growth = None
+            return regime, controls, growth
+
+        chosen = {m: money(m) for m in members}
+        if len(set(chosen.values())) > 1:
+            said = "; ".join(
+                f"{m} {r}, {'controls' if c else 'open'}, "
+                + (f"{g:+.0%}" if g is not None else "?")
+                for m, (r, c, g) in chosen.items())
+            union_lines.append(
+                f"  UNION BREAKS UP: {uid} -- its members chose different money "
+                f"({said}). It dissolves when the round plays; each member pays "
+                f"{engine.UNION_EXIT_APPROVAL_COST:g} approval points this round.")
 
     confirmed, unconfirmed, mismatched = match_trades(legs)
 
@@ -1675,6 +1720,7 @@ def _plan_from_inbox(sim, workbook, inbox):
             if growth and n not in chose_growth:
                 lines.append(f"  Money  {n} sent no new rate, so last round's "
                              f"{growth:+.0%} repeats")
+    lines += union_lines
     if fin is not None and "default" in fin.columns:
         # A default can't be taken back once the round is played, and one box
         # on the page sets it: say so loudly while there's time to check.

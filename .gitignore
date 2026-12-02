@@ -8,3 +8,5 @@ simulation_state.json
 # only copy, so back it up (Dropbox version history) rather than relying on
 # git. Never use this directory as scratch space.
 rounds/
+# ignore prototypes 
+prototypes/

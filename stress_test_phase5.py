@@ -313,15 +313,40 @@ def test_monetary_union():
     check("  union shares one state object",
           sim._mon("Bosque") is sim._mon("Pecos"))
 
-    # Union members must submit identical decisions
+    # Members who choose different money break the union up, automatically.
     md = base_md()
     md["Bosque"]["money_supply_growth"] = 0.05
     md["Pecos"]["money_supply_growth"] = 0.10   # mismatch
+    split = copy.deepcopy(sim)
+    r = quiet(split.run_round, BAL_DEC, [], firm_decisions=fd(split), monetary_decisions=md)
+    check("  members who disagree: the union dissolves and each plays its own choice",
+          "BP" not in split.monetary_unions
+          and split._mon("Bosque")["money_supply_growth"] == 0.05
+          and split._mon("Pecos")["money_supply_growth"] == 0.10
+          and r["results"]["Bosque"]["monetary"]["union_id"] is None)
+    check("  ...both pay the break-up cost that round, and the record says why",
+          all(r["results"][c]["approval"]["union_exit"] == -UNION_EXIT_APPROVAL_COST
+              for c in ("Bosque", "Pecos"))
+          and any("Monetary union dissolved: BP (Bosque and Pecos chose different money"
+                  in s for s in r["shocks_before"]), str(r.get("shocks_before")))
+    failing = copy.deepcopy(sim)
+    bad = copy.deepcopy(md)
+    bad["Llano"]["money_supply_growth"] = 0.07  # not a choice: the round is refused
     try:
-        sim.run_round(BAL_DEC, [], firm_decisions=fd(sim), monetary_decisions=md)
-        check("  inconsistent union decisions rejected", False, "no error")
+        quiet(failing.run_round, BAL_DEC, [], firm_decisions=fd(failing), monetary_decisions=bad)
+        check("  a round refused for another reason leaves the union alone", False, "no error")
     except ValueError:
-        check("  inconsistent union decisions rejected", True)
+        check("  a round refused for another reason leaves the union alone",
+              "BP" in failing.monetary_unions and failing.round_num == sim.round_num)
+    half = base_md()
+    del half["Pecos"]
+    try:
+        quiet(copy.deepcopy(sim).run_round, BAL_DEC, [], firm_decisions=fd(sim),
+              monetary_decisions=half)
+        check("  typed decisions must still cover every member", False, "no error")
+    except ValueError as e:
+        check("  typed decisions must still cover every member",
+              "all members must submit decisions together" in str(e))
 
     # Consistent decisions accepted; a union that pegs, stays open and
     # prints shares the stress

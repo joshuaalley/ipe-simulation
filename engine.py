@@ -864,6 +864,16 @@ class IPESimulation:
                     "Reserve challenge validation failed:\n" + "\n".join(rc_errors)
                 )
 
+        # A monetary union whose members chose different money breaks up now,
+        # once every check has passed and before anything else moves: each
+        # member then plays its own choice, and pays the break-up cost this
+        # round. No manual step, so a shared notebook needs no special cell.
+        if self.phase >= 5:
+            for uid in self._unions_in_disagreement(monetary_decisions):
+                members = list(self.monetary_unions[uid]["members"])
+                self.dissolve_monetary_union(
+                    uid, reason=f"{' and '.join(members)} chose different money policies")
+
         # Step 0a: MNC tax choices (Phase 3+). Each stands until changed.
         if self.phase >= 3:
             for c, dec in decisions.items():
@@ -1600,33 +1610,38 @@ class IPESimulation:
                     f"-- that IS running your own monetary policy. Set money growth "
                     f"to 0 to follow the anchor, or drop independent_monetary."
                 )
-        # Monetary-union consistency: members must decide together, identically
-        keys = ("fx_regime", "capital_controls", "money_supply_growth")
+        # Monetary unions decide together: every member's choice must be there.
+        # Members who choose DIFFERENTLY are not an error -- the union breaks
+        # up when the round plays (_unions_in_disagreement).
         for uid, union in self.monetary_unions.items():
             members = union["members"]
             present = [m for m in members if m in monetary_decisions]
-            if not present:
-                continue
-            if len(present) != len(members):
+            if present and len(present) != len(members):
                 missing = set(members) - set(present)
                 errors.append(
                     f"Union {uid}: all members must submit decisions together "
                     f"(missing: {sorted(missing)})"
                 )
-                continue
-            def norm(md):
-                out = {k: md.get(k) for k in keys}
-                out["fx_regime"] = self._regime(out["fx_regime"])
-                return out
-            ref = norm(monetary_decisions[present[0]])
-            for m in present[1:]:
-                cur = norm(monetary_decisions[m])
-                if cur != ref:
-                    errors.append(
-                        f"Union {uid}: {m}'s decisions differ from "
-                        f"{present[0]} (union members must be identical)"
-                    )
         return errors
+
+    def _unions_in_disagreement(self, monetary_decisions):
+        """The unions whose members chose different money policies this round:
+        they break up at the start of the round, and each member then plays
+        its own choice."""
+        keys = ("fx_regime", "capital_controls", "money_supply_growth")
+
+        def norm(md):
+            out = {k: md.get(k) for k in keys}
+            out["fx_regime"] = self._regime(out["fx_regime"])
+            return out
+
+        split = []
+        for uid, union in self.monetary_unions.items():
+            chosen = [norm(monetary_decisions[m]) for m in union["members"]
+                      if m in monetary_decisions]
+            if len(chosen) > 1 and any(c != chosen[0] for c in chosen[1:]):
+                split.append(uid)
+        return split
 
     def _apply_monetary_decisions(self, monetary_decisions):
         """
@@ -3398,12 +3413,17 @@ class IPESimulation:
               f"{how} ({weights}).\n")
 
     def dissolve_monetary_union(self, name: str,
-                                cost: float = UNION_EXIT_APPROVAL_COST):
+                                cost: float = UNION_EXIT_APPROVAL_COST,
+                                reason: str = None):
         """Dissolve a union; members revert to their own currency state,
         inheriting the union's final depreciation factor and policy -- not
         whatever they ran before they joined. Breaking up is a political
         failure: each member's approval falls by `cost` points in the next
-        round, shown as "union_exit" in that round's approval record."""
+        round played, shown as "union_exit" in that round's approval record.
+
+        run_round calls this itself when the members of a union choose
+        different money policies (with `reason` saying so); the cost then
+        lands in that same round."""
         if name not in self.monetary_unions:
             raise ValueError(f"No such union: {name}")
         union = self.monetary_unions.pop(name)
@@ -3421,15 +3441,18 @@ class IPESimulation:
             if cost:
                 self.countries[c]["approval_hit"] = (
                     self.countries[c].get("approval_hit", 0.0) + cost)
-        self._log_shock(f"Monetary union dissolved: {name}")
+        self._log_shock(f"Monetary union dissolved: {name}"
+                        + (f" ({reason})" if reason else ""))
         print(f"\n{'':=<55}")
         print(f"  MONETARY UNION DISSOLVED: {name}")
         print(f"{'':=<55}")
+        if reason:
+            print(f"  {reason[0].upper() + reason[1:]}.")
         print(f"  {', '.join(union['members'])} revert to own currencies "
               f"(dep factor {final_dep:.2f}).")
         if cost:
             print(f"  The break-up costs each member's government {cost:g} "
-                  f"points of approval next round.")
+                  f"points of approval {'this' if reason else 'next'} round.")
         print()
 
     # ── Institutions & power (Phase 7+) ───────────────────────────
@@ -4502,6 +4525,161 @@ class IPESimulation:
             ax.set_xticks(rounds)
             ax.grid(True, alpha=0.3)
 
+        plt.tight_layout()
+        plt.show()
+
+    PHASE_NAMES = {1: "Ricardo", 2: "Factors", 3: "Firms", 4: "Export",
+                   5: "Money", 6: "Debt", 7: "Rules"}
+
+    def _trajectory_series(self, measure="welfare"):
+        """{country: [(round, value)]} for the whole game.
+
+        "welfare": each round's welfare as an index, Round 1 = 100, chained
+        round to round and joined flat at each phase change -- a new phase
+        changes how welfare is measured, not how well a country lives, so the
+        jump between phases is not counted. A round at zero welfare plots at
+        zero, and the next round picks the chain up from the last level before it.
+        "gains": the board's "vs. autarky" figure, as it was shown.
+        """
+        out = {}
+        for name in self.countries:
+            pts, idx, base_w, base_idx, phase = [], 100.0, None, 100.0, None
+            for h in self.history:
+                res = h["results"].get(name)
+                if res is None:
+                    continue
+                if measure == "gains":
+                    g = self.gains_shown(res)
+                    if g not in (None, float("inf")):
+                        pts.append((h["round"], g))
+                    continue
+                w = res["welfare"]
+                if phase is None or h["phase"] != phase or base_w is None:
+                    idx = base_idx                     # first round, or a new phase: join flat
+                    phase = h["phase"]
+                else:
+                    idx = base_idx * w / base_w
+                pts.append((h["round"], idx if w > 0 else 0.0))
+                if w > 0:
+                    base_w, base_idx = w, idx
+            out[name] = pts
+        return out
+
+    @staticmethod
+    def _event_label(shock):
+        """A few words for a recorded shock, to label the chart."""
+        s = str(shock)
+        for start, label in (("Monetary union formed", "union formed"),
+                             ("Monetary union dissolved", "union breaks up"),
+                             ("Banking bust", "banking bust"),
+                             ("Global crisis", "global crisis"),
+                             ("Speculative attack", "currency attack"),
+                             ("Capital flight", "capital flight"),
+                             ("Productivity surge", "productivity surge"),
+                             ("IMF bailout", "IMF"),
+                             ("Populist", "populist turn"),
+                             ("SHOCK", "shock")):
+            if s.startswith(start):
+                return label
+        return " ".join(s.split()[:3])
+
+    def plot_trajectory(self, measure: str = "welfare", figsize=(14, 8.5)):
+        """
+        The whole game on one projectable figure.
+
+        Top: welfare -- an index, Round 1 = 100, joined flat at each phase
+        change (see _trajectory_series) -- or, with measure="gains", the
+        board's "vs. autarky" figure round by round.
+        Bottom: approval, on the same 0-100 scale all game, with each
+        government that fell marked.
+        Phases are shaded and named; shocks the game recorded are marked.
+        """
+        if not self.history:
+            print("No rounds to plot.")
+            return
+        if measure not in ("welfare", "gains"):
+            raise ValueError("measure must be 'welfare' or 'gains'")
+        series = self._trajectory_series(measure)
+        rounds = [h["round"] for h in self.history]
+        fig, (top, bottom) = plt.subplots(
+            2, 1, figsize=figsize, sharex=True,
+            gridspec_kw={"height_ratios": [3, 2]})
+        colors = {}
+        for name, pts in series.items():
+            if pts:
+                line, = top.plot([r for r, _ in pts], [v for _, v in pts],
+                                 marker="o", linewidth=2.5, label=name)
+                colors[name] = line.get_color()
+        for name in self.countries:
+            pts = [(h["round"], h["results"][name]["approval"]["approval"])
+                   for h in self.history
+                   if name in h["results"] and h["results"][name].get("approval")]
+            bottom.plot([r for r, _ in pts], [v for _, v in pts], marker="o",
+                        linewidth=2, color=colors.get(name), label=name)
+            fell = [(h["round"], h["results"][name]["approval"]["approval"])
+                    for h in self.history if name in h["results"]
+                    and (h["results"][name].get("approval") or {}).get("government_fell")]
+            if fell:
+                bottom.scatter([r for r, _ in fell], [v for _, v in fell], marker="X",
+                               s=170, color=colors.get(name), edgecolor="black",
+                               zorder=5)
+
+        # phases: alternating bands, named across the top
+        spans = []
+        for h in self.history:
+            if spans and spans[-1][0] == h["phase"]:
+                spans[-1][2] = h["round"]
+            else:
+                spans.append([h["phase"], h["round"], h["round"]])
+        for i, (ph, a, b) in enumerate(spans):
+            for ax in (top, bottom):
+                if i % 2 == 0:
+                    ax.axvspan(a - 0.5, b + 0.5, color="#000000", alpha=0.05, lw=0)
+            top.text((a + b) / 2, 1.01, f"{ph} {self.PHASE_NAMES.get(ph, '')}",
+                     transform=top.get_xaxis_transform(), ha="center",
+                     va="bottom", fontsize=11, fontweight="bold", color="#444444")
+
+        # shocks the game recorded before each round
+        for h in self.history:
+            shocks = h.get("shocks_before") or []
+            if not shocks:
+                continue
+            labels = []
+            for s in shocks:
+                lab = self._event_label(s)
+                if lab not in labels:
+                    labels.append(lab)
+            for ax in (top, bottom):
+                ax.axvline(h["round"] - 0.5, color="#8a1c1c", linestyle=":",
+                           linewidth=1.6, alpha=0.8)
+            top.text(h["round"] - 0.45, 0.97, " + ".join(labels),
+                     transform=top.get_xaxis_transform(), rotation=90,
+                     ha="left", va="top", fontsize=9.5, color="#8a1c1c")
+
+        if measure == "gains":
+            top.axhline(0, color="black", linewidth=0.8, alpha=0.6)
+            top.set_ylabel("vs. autarky (%)", fontsize=13)
+        else:
+            top.axhline(100, color="black", linewidth=0.8, alpha=0.6)
+            top.set_ylabel("Welfare (Round 1 = 100,\njoined at phase changes)",
+                           fontsize=13)
+        bottom.set_ylabel("Approval", fontsize=13)
+        bottom.set_ylim(0, 100)
+        bottom.set_xlabel("Round", fontsize=13)
+        bottom.set_xticks(rounds)
+        # One legend, in the approval panel's empty top band (approval rarely
+        # reaches 80), where it can't sit on a line.
+        if any((h["results"][n].get("approval") or {}).get("government_fell")
+               for h in self.history for n in h["results"]):
+            bottom.scatter([], [], marker="X", s=120, color="#999999",
+                           edgecolor="black", label="government fell")
+        bottom.legend(loc="upper center", fontsize=11, framealpha=0.9,
+                      ncol=len(self.countries) + 1)
+        for ax in (top, bottom):
+            ax.grid(True, alpha=0.25)
+            ax.tick_params(labelsize=11)
+        top.set_title(f"The game so far: Rounds {rounds[0]}-{rounds[-1]}",
+                      fontsize=16, fontweight="bold", pad=26)
         plt.tight_layout()
         plt.show()
 

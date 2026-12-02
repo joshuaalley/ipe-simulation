@@ -856,6 +856,57 @@ def test_indexed_welfare_plot():
         plt.close("all")
 
 
+def test_trajectory():
+    print("\n[ARC] the whole game on one chart")
+    import matplotlib.pyplot as plt
+    shown = []
+    real_show = plt.show
+    plt.show = lambda *a, **k: shown.append(plt.gcf())
+    try:
+        sim = fresh_phase1()
+        even = {n: {"production": {"cloth": c["labor"] / 2, "wine": c["labor"] / 2}}
+                for n, c in PHASE1_COUNTRIES.items()}
+        r1 = sim.run_round(even, [])
+        lopsided = {**even, "Bosque": {"production": {"cloth": PHASE1_COUNTRIES["Bosque"]["labor"],
+                                                      "wine": 0}}}
+        sim.run_round(lopsided, [])                         # Bosque eats only cloth: welfare 0
+        r3 = sim.run_round(even, [])
+        sim.upgrade_to_phase2(PHASE2_COUNTRIES, PHASE2_GOODS)
+        thirds = {n: {"production": {
+            "labor": {g: c["labor"] / 3 for g in PHASE2_GOODS},
+            "capital": {g: c["capital"] / 3 for g in PHASE2_GOODS}}}
+            for n, c in PHASE2_COUNTRIES.items()}
+        r4 = sim.run_round(thirds, [])
+        sim.inject_shock("Productivity surge: test", {})
+        r5 = sim.run_round(thirds, [])
+        s = dict(sim._trajectory_series()["Bosque"])
+        w = lambda r: r["results"]["Bosque"]["welfare"]
+        check("  Round 1 is 100; a zero round plots at 0 and the chain resumes from before it",
+              s[1] == 100.0 and s[2] == 0.0 and abs(s[3] - 100.0 * w(r3) / w(r1)) < 1e-9, str(s))
+        check("  a phase change is joined flat, then the index follows welfare",
+              abs(s[4] - s[3]) < 1e-9 and abs(s[5] - s[4] * w(r5) / w(r4)) < 1e-9, str(s))
+        sim.plot_trajectory()
+        fig = shown[-1]
+        top, bottom = fig.axes[:2]
+        texts = [t.get_text() for t in top.texts]
+        check("  two panels, a line per country, phases named, the shock marked",
+              len(top.get_lines()) >= len(PHASE1_COUNTRIES)
+              and "1 Ricardo" in texts and "2 Factors" in texts
+              and "productivity surge" in texts
+              and bottom.get_ylim() == (0.0, 100.0), str(texts))
+        sim.plot_trajectory(measure="gains")
+        check("  the board's gains figure works as the top panel too",
+              len(shown) == 2 and "autarky" in shown[-1].axes[0].get_ylabel())
+        try:
+            sim.plot_trajectory(measure="happiness")
+            check("  an unknown measure is refused", False, "no error")
+        except ValueError:
+            check("  an unknown measure is refused", True)
+    finally:
+        plt.show = real_show
+        plt.close("all")
+
+
 def test_trade_network_lanes():
     print("\n[NET] trade network: several goods one way run side by side")
     import matplotlib.pyplot as plt
@@ -926,6 +977,7 @@ def main():
         test_factor_prices_fully_exported_good,
         test_indexed_welfare_plot,
         test_trade_network_lanes,
+        test_trajectory,
     ]
     for t in tests:
         try:

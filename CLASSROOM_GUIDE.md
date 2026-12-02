@@ -382,6 +382,12 @@ Run the plot cell. The most discussion-generating ones:
 - `sim.plot_gains_from_trade()` — who won/lost this round (trade-only; excludes borrowing)
 - `sim.plot_firm_locations()` (Phase 3+) — where MNCs clustered
 - `sim.plot_currency_health()` (Phase 5+) — the FX-index and stress curves; crises show as cliffs
+- `sim.plot_trajectory()` — the whole game on one chart, for the final debrief.
+  On top is welfare from Round 1 = 100, joined flat at each phase change (a new
+  phase changes how welfare is measured, not how well anyone lives). Below is
+  approval, with every government that fell marked. Phases are shaded and named,
+  and recorded shocks are marked. `measure="gains"` puts the board's "vs.
+  autarky" column on top instead.
 
 Debrief off the visuals: *Why did that currency collapse? Who defaulted, and
 why was it tempting? Did the hegemon provide the public good — and who paid?*
@@ -754,10 +760,14 @@ the round's own cell above its play line.
   weights. Its policy starts at float, open capital and 0% money growth, with
   stress cleared. Unions formed before November 2026 started at the plain
   average; `by_size=False` reproduces that if you ever replay one.
-- **Deciding together.** Members make identical money choices every round: on the
+- **Deciding together.** Members make the same money choices every round: on the
   round form each team picks the same three, or "Keep" on all three. If they
-  don't match, the build report says the round can't play yet, while there is
-  still time to fix it.
+  choose differently, the union breaks up automatically when the round plays:
+  each member plays its own choice and pays the break-up cost that round. The
+  round's record says why, and the build report warns you first ("UNION BREAKS
+  UP"), while a team can still resubmit. No notebook cell is needed. A member
+  that sends no file goes along with its partners' money, so an absent team
+  doesn't break its union by standing still.
 - **Trading.** No currency friction between members, and no weak-currency cut on
   what they buy from each other. A crisis hits the whole union.
 - **Joining the reserve currency.** A union with the reserve holder shares the
