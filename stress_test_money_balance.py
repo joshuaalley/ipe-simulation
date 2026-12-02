@@ -194,13 +194,18 @@ class World:
                                   debt_decisions={who: dd} if dd else {})
                 total += r["results"][who]["welfare"]
                 rows.append(r["results"][who]["debt"])
-                # Hold approval still. Borrowing lifts welfare, which lifts the
+                # Hold politics still. Borrowing lifts welfare, which lifts the
                 # prosperity term, which can stave off a populist backlash --
                 # a real channel, but a political one. These checks are about
-                # whether the DEBT mechanics pay for themselves.
+                # whether the DEBT mechanics pay for themselves. Losses aren't
+                # capped, so one bad round (a devaluation) can bring a
+                # government down even from 50: lift the floors a fall imposes.
                 for c in self.countries:
                     sim.countries[c]["approval"] = 50.0
                     sim.countries[c]["low_approval_rounds"] = 0
+                    if r["results"][c]["approval"].get("government_fell"):
+                        sim.countries[c]["tariff_floor"] = 0.0
+                        sim.countries[c]["mnc_tax_rate"] = 0.0
         return total, rows
 
 

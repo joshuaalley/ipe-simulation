@@ -482,7 +482,12 @@ APPROVAL_CEILING = 100.0
 APPROVAL_PROTECTION = 35.0       # x mean tariff x import exposure
 APPROVAL_EXPOSURE = 14.0         # x import exposure (openness irritates)
 APPROVAL_PROSPERITY = 35.0       # x proportional welfare change
-APPROVAL_PROSPERITY_CAP = 15.0   # ...clamped, so one boom can't buy immunity
+APPROVAL_PROSPERITY_CAP = 15.0   # ...gains clamped, so one boom can't buy immunity.
+                                 # Losses are not: a collapse costs what it is worth,
+                                 # up to 35 points if welfare goes to zero. (Until
+                                 # December 2026 losses were clamped too, and two
+                                 # countries that wrecked their economies in Round
+                                 # 23 kept governments their neighbors lost.)
 APPROVAL_COMPENSATION = 25.0     # x (compensation paid at home + net side
                                  #    payments received) / capacity
 COMPENSATION_MAX_SHARE = 0.25    # compensate at most this share of a round's
@@ -3869,8 +3874,10 @@ class IPESimulation:
                       they shelter -- the concentrated benefit
         openness      import exposure irritates the groups it displaces --
                       the diffuse cost, felt by whoever loses
-        prosperity    a rising standard of living is popular (clamped, so one
-                      good round cannot buy permanent immunity)
+        prosperity    a rising standard of living is popular (gains clamped, so
+                      one good round cannot buy permanent immunity; a fall
+                      costs its full weight, so a collapse brings governments
+                      down)
         compensation  buying off the losers keeps the peace: what you pay
                       your own displaced groups, plus the NET goods another
                       country sends you (net, so two countries cannot swap
@@ -3917,8 +3924,7 @@ class IPESimulation:
         prosperity = 0.0
         if prev and prev > 1e-9:
             prosperity = APPROVAL_PROSPERITY * (welfare - prev) / prev
-            prosperity = max(-APPROVAL_PROSPERITY_CAP,
-                             min(APPROVAL_PROSPERITY_CAP, prosperity))
+            prosperity = min(APPROVAL_PROSPERITY_CAP, prosperity)   # gains only
 
         protection = APPROVAL_PROTECTION * mean_tariff * exposure
         openness = APPROVAL_EXPOSURE * exposure

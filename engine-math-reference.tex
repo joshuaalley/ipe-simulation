@@ -313,13 +313,15 @@ trade displaced, $S_i$ the \emph{net} goods another country sent
 \text{exposure } x_i &= M_i / C_i, \qquad \bar t_i = \text{(tariff-weighted)}\\
 \Delta A_i &= \underbrace{\pi\,\bar t_i x_i}_{\text{protection}}
  - \underbrace{\varepsilon\, x_i}_{\text{openness}}
- + \underbrace{\text{clip}\!\left(\rho \tfrac{U_i - U_i'}{U_i'}\right)}_{\text{prosperity}}
+ + \underbrace{\min\!\left(15,\ \rho \tfrac{U_i - U_i'}{U_i'}\right)}_{\text{prosperity}}
  + \underbrace{\kappa\,(c_i + S_i / C_i)}_{\text{compensation}}
  + \underbrace{\delta\,(A_0 - A_i)}_{\text{drift}}\\
 A_i &\leftarrow \operatorname{clip}\left(A_i + \Delta A_i,\; 0,\; 100\right)
 \end{align*}
-with $\pi=35$, $\varepsilon=14$, $\rho=35$ (clipped to $\pm 15$), $\kappa=25$,
-$\delta=0.10$, $A_0=50$, and $U_i'$ last round's welfare. The prosperity term
+with $\pi=35$, $\varepsilon=14$, $\rho=35$, $\kappa=25$,
+$\delta=0.10$, $A_0=50$, and $U_i'$ last round's welfare. Gains are capped at 15
+points, so one boom can't buy lasting immunity; losses are not, so a collapse
+costs its full weight (35 points if welfare goes to zero). The prosperity term
 is zero in the first round of a phase: each phase measures welfare differently,
 so a jump across the boundary is the model changing, not the country prospering.
 

@@ -355,6 +355,24 @@ def test_phase_change_rebases_prosperity():
               for n in names))   # same decisions both rounds -> no change
 
 
+def test_collapse_costs_its_full_weight():
+    print("\n[12b] a boom is capped, a collapse is not")
+    sim = IPESimulation({c: PHASE1_COUNTRIES[c] for c in C}, PHASE1_GOODS, phase=1)
+    base = {c: {"production": PROD[c]} for c in C}
+    with contextlib.redirect_stdout(io.StringIO()):
+        sim.run_round(dict(base, Bosque={"production": {"cloth": 59, "wine": 1}}), [])
+        boom = sim.run_round(base, [])                          # Bosque's welfare nearly triples
+        bust = sim.run_round(dict(base, Bosque={"production": {"cloth": 60, "wine": 0}}), [])
+    up = boom["results"]["Bosque"]["approval"]["prosperity"]
+    down = bust["results"]["Bosque"]["approval"]["prosperity"]
+    check("  a boom adds at most 15 points", abs(up - 15.0) < 1e-9, str(up))
+    check("  welfare falling to zero costs the full 35 points", abs(down + 35.0) < 1e-9, str(down))
+    check("  ...which brings down a government a capped loss would have spared",
+          bust["results"]["Bosque"]["welfare"] == 0.0
+          and "Bosque" in (bust.get("governments_fallen") or []),
+          str(bust["results"]["Bosque"]["approval"]))
+
+
 def test_tariff_wall_is_what_was_applied():
     print("\n[13] the tariff wall records the round's own tariffs")
     dec = {c: {"production": PROD[c], "tariffs": {}} for c in C}
@@ -388,6 +406,7 @@ def main():
               test_openness_topples_a_government, test_backlash_is_endogenous,
               test_compensation_helps, test_survives_upgrade_and_restore,
               test_bounds, test_phase_change_rebases_prosperity,
+              test_collapse_costs_its_full_weight,
               test_populist_term, test_tariff_wall_is_what_was_applied]:
         try:
             t()
